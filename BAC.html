@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>منصة الاختبارات</title>
+
+<style>
+body{
+  direction:rtl;
+  background:#0b1020;
+  color:#fff;
+  font-family:"Segoe UI", Tahoma, Arial;
+  font-size:18px;
+  padding:20px;
+}
+
+h2{font-size:30px}
+h3{font-size:24px}
+
+button{
+  background:#0d47a1;
+  color:white;
+  border:none;
+  padding:10px 16px;
+  margin:4px;
+  border-radius:8px;
+  cursor:pointer;
+  font-size:16px;
+}
+button:hover{background:#1565c0}
+
+input,select{
+  background:#111;
+  color:white;
+  border:1px solid #333;
+  border-radius:6px;
+  padding:10px;
+  margin:4px;
+  width:260px;
+  font-size:16px;
+}
+
+.card{
+  background:#131c33;
+  padding:16px;
+  border-radius:12px;
+  margin:12px 0;
+}
+
+.question{
+  background:#0f172a;
+  padding:10px;
+  border-radius:8px;
+  margin:8px 0;
+}
+
+.topbar{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+</style>
+</head>
+
+<body>
+
+<h2>📘 منصة الاختبارات</h2>
+<div id="app"></div>
+
+<script>
+/* ====== البيانات ====== */
+let data = {};
+fetch("questions.json")
+  .then(res => res.json())
+  .then(json => {
+    data = json;
+    home(); // تشغيل الصفحة بعد جلب البيانات
+  });
+
+let score = 0;
+
+/* ====== حفظ ====== */
+function save(){
+  localStorage.setItem("quizData", JSON.stringify(data));
+}
+
+/* ====== الصفحة الرئيسية ====== */
+function home(){
+  let html = `
+    <input id="newFolder" placeholder="اسم المجلد">
+    <button onclick="addFolder()">➕ إضافة مجلد</button>
+    <hr>
+  `;
+
+  for(let name in data){
+    html += `
+      <div class="card">
+        📁 <b>${name}</b><br>
+        أفضل نتيجة: ${data[name].best || 0}<br>
+        <button onclick="startQuiz('${name}')">▶ بدء اختبار</button>
+        <button onclick="openEditor('${name}')">✏ إدارة الأسئلة</button>
+        <button onclick="renameFolder('${name}')">🔄 تغيير الاسم</button>
+        <button onclick="deleteFolder('${name}')">🗑 حذف</button>
+      </div>
+    `;
+  }
+
+  document.getElementById("app").innerHTML = html;
+}
+
+/* ====== مجلدات ====== */
+function addFolder(){
+  let name = document.getElementById("newFolder").value.trim();
+  if(!name || data[name]) return alert("اسم غير صالح");
+  data[name] = { questions: [], best: 0 };
+  save();
+  home();
+}
+
+function renameFolder(oldName){
+  let newName = prompt("الاسم الجديد:");
+  if(!newName || data[newName]) return;
+  data[newName] = data[oldName];
+  delete data[oldName];
+  save();
+  home();
+}
+
+function deleteFolder(name){
+  if(confirm("حذف المجلد بالكامل؟")){
+    delete data[name];
+    save();
+    home();
+  }
+}
+
+/* ====== محرر الأسئلة ====== */
+function openEditor(folder){
+  document.getElementById("app").innerHTML = `
+    <button onclick="home()">⬅ رجوع</button>
+    <h3>${folder}</h3>
+
+    <input id="q" placeholder="السؤال"><br>
+    <input id="o1" placeholder="الخيار 1">
+    <input id="o2" placeholder="الخيار 2">
+    <input id="o3" placeholder="الخيار 3">
+    <input id="o4" placeholder="الخيار 4"><br>
+
+    الإجابة الصحيحة:
+    <select id="correct">
+      <option value="0">1</option>
+      <option value="1">2</option>
+      <option value="2">3</option>
+      <option value="3">4</option>
+    </select>
+
+    <button onclick="addQuestion('${folder}')">➕ إضافة سؤال</button>
+    <div id="list"></div>
+  `;
+  showQuestions(folder);
+}
+
+/* ====== إضافة سؤال (✔ تعمل) ====== */
+function addQuestion(folder){
+  let q = document.getElementById("q").value.trim();
+  let o1 = document.getElementById("o1").value.trim();
+  let o2 = document.getElementById("o2").value.trim();
+  let o3 = document.getElementById("o3").value.trim();
+  let o4 = document.getElementById("o4").value.trim();
+  let correct = parseInt(document.getElementById("correct").value);
+
+  if(!q || !o1 || !o2 || !o3 || !o4){
+    alert("املأ كل الحقول");
+    return;
+  }
+
+  data[folder].questions.push({
+    q:q,
+    options:[o1,o2,o3,o4],
+    correct:correct
+  });
+
+  save();
+  openEditor(folder);
+}
+
+/* ====== عرض / حذف / تعديل ====== */
+function showQuestions(folder){
+  let div = document.getElementById("list");
+  div.innerHTML = "<h4>الأسئلة:</h4>";
+
+  data[folder].questions.forEach((x,i)=>{
+    div.innerHTML += `
+      <div class="question">
+        ${x.q}<br>
+        <button onclick="editQuestion('${folder}',${i})">✏ تعديل</button>
+        <button onclick="deleteQuestion('${folder}',${i})">🗑 حذف</button>
+      </div>
+    `;
+  });
+}
+
+function deleteQuestion(folder,i){
+  data[folder].questions.splice(i,1);
+  save();
+  openEditor(folder);
+}
+
+function editQuestion(folder,i){
+  let q = data[folder].questions[i];
+  document.getElementById("q").value = q.q;
+  document.getElementById("o1").value = q.options[0];
+  document.getElementById("o2").value = q.options[1];
+  document.getElementById("o3").value = q.options[2];
+  document.getElementById("o4").value = q.options[3];
+  document.getElementById("correct").value = q.correct;
+
+  data[folder].questions.splice(i,1);
+  save();
+}
+
+/* ====== اختبار ====== */
+function startQuiz(folder){
+  let questions = [...data[folder].questions].sort(()=>Math.random()-0.5);
+  let i = 0;
+  score = 0;
+
+  function show(){
+    if(i >= questions.length){
+      if(score > data[folder].best) data[folder].best = score;
+      save();
+      document.getElementById("app").innerHTML = `
+        <button onclick="home()">⬅ خروج</button>
+        <h3>انتهى الاختبار</h3>
+        نتيجتك: ${score}
+      `;
+      return;
+    }
+
+    let q = questions[i];
+    let opts = q.options.map((o,idx)=>
+      `<button onclick="answer(${idx})">${o}</button><br>`
+    ).join("");
+
+    document.getElementById("app").innerHTML = `
+      <div class="topbar">
+        <button onclick="home()">خروج</button>
+        <div>النقاط: ${score}</div>
+      </div>
+      <div class="card">
+        <h3>${q.q}</h3>
+        ${opts}
+        <p id="res"></p>
+      </div>
+    `;
+  }
+
+  window.answer = function(c){
+    let q = questions[i];
+    document.getElementById("res").innerText =
+      (c === q.correct) ? "✔ صحيح" : "✖ خطأ";
+    if(c === q.correct) score++;
+    i++;
+    setTimeout(show,700);
+  }
+
+  show();
+}
+
+/* ====== تشغيل ====== */
+home();
+</script>
+
+</body>
+</html>
+
